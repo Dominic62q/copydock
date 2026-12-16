@@ -22,6 +22,7 @@ COMPOSE_FILE_NAMES = ("compose.yaml", "compose.yml", "docker-compose.yaml", "doc
 _REQUIRED_VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*):?\?")
 _SECRET_FILE_HINTS = (".env", ".pem", ".key", ".p12", ".pfx")
 _UNSUPPORTED_BUILD_KEYS = {"additional_contexts", "dockerfile_inline", "secrets", "ssh"}
+SAFE_APP_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
 @dataclass
@@ -37,6 +38,7 @@ class ServiceInfo:
     image: str | None
     build_context: str | None
     published_ports: list[int] = field(default_factory=list)
+    published_udp_ports: list[int] = field(default_factory=list)
     bind_mounts: list[str] = field(default_factory=list)  # relative to the project
     named_volumes: list[str] = field(default_factory=list)
 
@@ -54,6 +56,10 @@ class Report:
         return sorted({p for s in self.services for p in s.published_ports})
 
     @property
+    def published_udp_ports(self) -> list[int]:
+        return sorted({p for s in self.services for p in s.published_udp_ports})
+
+    @property
     def errors(self) -> list[Finding]:
         return [f for f in self.findings if f.level == "error"]
 
@@ -64,6 +70,7 @@ class Report:
     def to_dict(self) -> dict:
         data = asdict(self)
         data["published_ports"] = self.published_ports
+        data["published_udp_ports"] = self.published_udp_ports
         return data
 
 
@@ -153,6 +160,14 @@ def analyze(config: dict, raw_text: str, project: Path, compose_file: str) -> Re
     report = Report(project=str(project), compose_file=compose_file)
     root = project.resolve()
     project_name = config.get("name") or root.name.lower()
+    if not SAFE_APP_NAME.fullmatch(project_name):
+        report.findings.append(
+            Finding(
+                "error",
+                f"Project name '{project_name}' must use only lowercase letters, digits, "
+                "'-' or '_', and start with a letter or digit.",
+            )
+        )
     mounts: dict[Path, str] = {}
     builds: dict[str, tuple[str, object]] = {}
 
@@ -211,13 +226,19 @@ def analyze(config: dict, raw_text: str, project: Path, compose_file: str) -> Re
             published = port.get("published") if isinstance(port, dict) else None
             if published is None:
                 continue  # container-only port, nothing opens on the host
+            protocol = (port.get("protocol") or "tcp").lower()
             try:
-                info.published_ports.append(int(published))
+                port_num = int(published)
             except ValueError:
                 report.findings.append(
                     Finding("warning", f"{name}: port '{published}' is a range or uses a variable; "
                             "it was not included in the port check.")
                 )  # fmt: skip
+                continue
+            if protocol == "udp":
+                info.published_udp_ports.append(port_num)
+            else:
+                info.published_ports.append(port_num)
 
         for vol in svc.get("volumes") or []:
             if vol.get("type") == "volume":
@@ -248,7 +269,12 @@ def analyze(config: dict, raw_text: str, project: Path, compose_file: str) -> Re
                                 "Mount only the parent directory or use disjoint sources.",
                             ))
                     mounts[resolved] = name
-                    report.findings.extend(_bind_findings(source, root))
+                    if root.exists() and not source.is_symlink() and not source.exists():
+                        report.findings.append(
+                            Finding("error", f"{name}: bind mount source does not exist: {rel}")
+                        )
+                    else:
+                        report.findings.extend(_bind_findings(source, root))
 
         if svc.get("env_file"):
             report.findings.append(

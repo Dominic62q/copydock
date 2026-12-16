@@ -121,10 +121,11 @@ def print_report(report: Report) -> None:
         for v in s.named_volumes:
             mounts.append(f"{v}\n", style="dim")
         mounts.rstrip()
+        ports = [*map(str, s.published_ports), *(f"{p}/udp" for p in s.published_udp_ports)]
         table.add_row(
             Text(s.name, style="bold"),
             image,
-            ", ".join(map(str, s.published_ports)) or "-",
+            ", ".join(ports) or "-",
             mounts if mounts.plain else "-",
         )
     console.print(table)
@@ -133,7 +134,8 @@ def print_report(report: Report) -> None:
     needs.add_column(style="dim", justify="right")
     needs.add_column()
     needs.add_row("settings", ", ".join(report.required_env) or "none")
-    needs.add_row("ports", ", ".join(map(str, report.published_ports)) or "none")
+    all_ports = [*map(str, report.published_ports), *(f"{p}/udp" for p in report.published_udp_ports)]
+    needs.add_row("ports", ", ".join(all_ports) or "none")
     console.print(Panel(needs, title="the server needs", title_align="left", border_style="dim",
                         box=box.ROUNDED, expand=False, padding=(0, 2)))  # fmt: skip
 

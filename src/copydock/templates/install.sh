@@ -177,21 +177,56 @@ port_in_use() { # listening TCP sockets, read straight from the kernel: no extra
   return 1
 }
 
-if [ -z "$REQUIRED_PORTS" ]; then
-  ok "Ports" "none needed"
-elif [ -n "$RUNNING" ]; then
-  ok "Ports" "in use by this app's current deployment"
+udp_port_in_use() { # bound UDP sockets from the kernel (07 = unconnected bound, 01 = established)
+  hex=$(printf '%04X' "$1")
+  for f in /proc/net/udp /proc/net/udp6; do
+    [ -r "$f" ] || continue
+    if awk -v h="$hex" 'NR > 1 && ($4 == "07" || $4 == "01") { n = split($2, a, ":"); if (a[n] == h) f = 1 } END { exit !f }' "$f"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+in_list() { case " $2 " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
+OWN_TCP=""
+OWN_UDP=""
+if [ -n "$RUNNING" ]; then
+  for cid in $RUNNING; do
+    for mapping in $(docker port "$cid" 2>/dev/null | awk '{ split($1, a, "/"); split($3, b, ":"); print b[length(b)] "/" a[2] }'); do
+      case "$mapping" in
+        */udp) OWN_UDP="$OWN_UDP ${mapping%/udp}" ;;
+        *)     OWN_TCP="$OWN_TCP ${mapping%/tcp}" ;;
+      esac
+    done
+  done
   WD=$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' \
        "$(printf '%s\n' "$RUNNING" | head -1)" 2>/dev/null || true)
   if [ -n "$WD" ] && [ "$WD" != "$HERE" ]; then
     warn "Existing deployment" "'$APP_NAME' already runs from $WD; this will update it"
   fi
+fi
+
+if [ -z "$REQUIRED_PORTS" ] && [ -z "${REQUIRED_UDP_PORTS:-}" ]; then
+  ok "Ports" "none needed"
 else
   for p in $REQUIRED_PORTS; do
-    if port_in_use "$p"; then
+    if in_list "$p" "$OWN_TCP"; then
+      ok "Port $p free" "in use by this app's current deployment"
+    elif port_in_use "$p"; then
       bad "Port $p free" "something is already listening on it. Stop it, or use another port."
     else
       ok "Port $p free"
+    fi
+  done
+  for p in ${REQUIRED_UDP_PORTS:-}; do
+    if in_list "$p" "$OWN_UDP"; then
+      ok "Port $p/udp free" "in use by this app's current deployment"
+    elif udp_port_in_use "$p"; then
+      bad "Port $p/udp free" "something is already bound to it. Stop it, or use another port."
+    else
+      ok "Port $p/udp free"
     fi
   done
 fi
@@ -268,9 +303,19 @@ docker load -i "$IMAGES_ARCHIVE" >"$LOG" 2>&1 || {
   tail -8 "$LOG" | while IFS= read -r line; do note "$line"; done
   die "Loading the images failed (see above). Nothing was started."
 }
-for ref in $IMAGES; do
-  docker image inspect "$ref" >/dev/null 2>&1 || die "Image $ref is missing after loading. The bundle may be incomplete."
-done
+if [ -n "${IMAGE_IDS:-}" ]; then
+  for spec in $IMAGE_IDS; do
+    ref=${spec%=*}
+    want=${spec#*=}
+    got=$(docker image inspect --format '{{.Id}}' "$ref" 2>/dev/null || true)
+    [ -n "$got" ] || die "Image $ref is missing after loading. The bundle may be incomplete."
+    [ "$got" = "$want" ] || die "Image $ref fingerprint mismatch (expected $want, got $got)."
+  done
+else
+  for ref in $IMAGES; do
+    docker image inspect "$ref" >/dev/null 2>&1 || die "Image $ref is missing after loading. The bundle may be incomplete."
+  done
+fi
 ok "Images loaded" "$(printf '%s\n' $IMAGES | grep -c . || true) images, no download"
 
 # ---------------------------------------------------------------- 5. start -------------------
