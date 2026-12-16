@@ -29,6 +29,7 @@ class Manifest:
     images_archive: str = "images/images.tar"
     images: list[ImageEntry] = field(default_factory=list)
     required_ports: list[int] = field(default_factory=list)
+    required_udp_ports: list[int] = field(default_factory=list)
     required_env: list[str] = field(default_factory=list)  # names only, never values
     checksums: dict[str, str] = field(default_factory=dict)  # relative path -> sha256
     format_version: int = FORMAT_VERSION

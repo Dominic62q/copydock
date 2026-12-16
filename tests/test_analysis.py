@@ -123,3 +123,47 @@ def test_inspect_missing_compose_file(tmp_path):
     result = CliRunner().invoke(app, ["inspect", str(tmp_path)])
     assert result.exit_code == 1
     assert "No Compose file" in result.output
+
+
+def test_udp_ports_are_tracked_separately():
+    report = run(
+        {
+            "services": {
+                "dns": {
+                    "image": "coredns:1",
+                    "ports": [
+                        {"published": "53", "target": 53, "protocol": "udp"},
+                        {"published": "80", "target": 80, "protocol": "tcp"},
+                    ],
+                }
+            }
+        }
+    )
+    assert report.published_ports == [80]
+    assert report.published_udp_ports == [53]
+    assert report.findings == []
+
+
+def test_invalid_project_name_is_error():
+    report = run({"name": "My.App", "services": {"web": {"image": "nginx:1"}}})
+    assert len(report.errors) == 1
+    assert "Project name" in report.errors[0].message
+
+
+def test_missing_bind_mount_on_existing_project_is_error(tmp_path):
+    report = analyze(
+        {
+            "name": "shop",
+            "services": {
+                "web": {
+                    "image": "nginx:1",
+                    "volumes": [{"type": "bind", "source": str(tmp_path / "missing.conf"), "target": "/c"}],
+                }
+            },
+        },
+        "",
+        tmp_path,
+        "compose.yaml",
+    )
+    assert len(report.errors) == 1
+    assert "does not exist" in report.errors[0].message

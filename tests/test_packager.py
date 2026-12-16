@@ -90,12 +90,16 @@ def test_archive_has_one_top_folder_and_executable_installer(tmp_path):
     staging.mkdir()
     (staging / "install.sh").write_text("#!/bin/sh\n")
     (staging / "compose.yaml").write_text("services: {}\n")
+    script = staging / "init.sh"
+    script.write_text("#!/bin/sh\necho hi\n")
+    script.chmod(0o755)
     archive = tmp_path / "out.tar.gz"
     _make_archive(staging, "shop-1-linux-amd64", archive)
     with tarfile.open(archive) as tar:
         names = tar.getnames()
         assert all(n.startswith("shop-1-linux-amd64") for n in names)
         assert tar.getmember("shop-1-linux-amd64/install.sh").mode == 0o755
+        assert tar.getmember("shop-1-linux-amd64/init.sh").mode == 0o755
         assert tar.getmember("shop-1-linux-amd64/compose.yaml").mode == 0o644
         assert tar.getmember("shop-1-linux-amd64/compose.yaml").uid == 0
 
@@ -141,12 +145,16 @@ def manifest(**over) -> Manifest:
 
 def test_bundle_conf_is_sourceable_and_complete(tmp_path):
     conf = tmp_path / "bundle.conf"
-    conf.write_text(bundle_conf(manifest()))
+    conf.write_text(bundle_conf(manifest(required_udp_ports=[53])))
     out = subprocess.run(
-        ["sh", "-c", f". {conf}; echo \"$APP_NAME|$PLATFORM|$REQUIRED_PORTS|$REQUIRED_ENV|$IMAGES\""],
+        [
+            "sh",
+            "-c",
+            f". {conf}; echo \"$APP_NAME|$PLATFORM|$REQUIRED_PORTS|$REQUIRED_UDP_PORTS|$REQUIRED_ENV|$IMAGES|$IMAGE_IDS\"",
+        ],
         capture_output=True, text=True, check=True,
     ).stdout.strip()  # fmt: skip
-    assert out == "shop|linux/amd64|80 443|DB_PASS|caddy:2.8"
+    assert out == "shop|linux/amd64|80 443|53|DB_PASS|caddy:2.8|caddy:2.8=sha256:a"
 
 
 @pytest.mark.parametrize(
@@ -155,6 +163,7 @@ def test_bundle_conf_is_sourceable_and_complete(tmp_path):
         {"required_env": ["BAD NAME; rm -rf /"]},
         {"app_name": "Shop; echo hi"},
         {"images": [ImageEntry("x';touch /tmp/pwned;'", ["a"], "s", None, False, 1)]},
+        {"images": [ImageEntry("caddy:2.8", ["a"], "sha256:a'; touch /tmp/pwned;'", None, False, 1)]},
         {"app_version": "1'; touch /tmp/pwned; #"},
         {"app_version": "1\n"},
         {"platform": "linux/amd64'; touch /tmp/pwned; #"},
@@ -306,3 +315,37 @@ def test_package_rechecks_mounts_after_image_builds(package_case, monkeypatch, u
     monkeypatch.setattr(packager.docker, "build", build)
     with pytest.raises(CopyDockError):
         package()
+
+
+def test_package_fails_fast_on_bad_project_name_before_docker(package_case, monkeypatch):
+    from copydock import packager
+
+    _, cfg, package = package_case
+    cfg["name"] = "Bad.Name"
+    called = False
+
+    def fail_if_called(*args):
+        nonlocal called
+        called = True
+
+    monkeypatch.setattr(packager.docker, "pull", fail_if_called)
+    with pytest.raises(CopyDockError, match="Project name"):
+        package()
+    assert not called
+
+
+def test_package_fails_fast_on_missing_bind_mount_before_docker(package_case, monkeypatch):
+    from copydock import packager
+
+    project, cfg, package = package_case
+    mount(cfg, project / "does-not-exist.conf")
+    called = False
+
+    def fail_if_called(*args):
+        nonlocal called
+        called = True
+
+    monkeypatch.setattr(packager.docker, "pull", fail_if_called)
+    with pytest.raises(CopyDockError, match="does not exist"):
+        package()
+    assert not called
