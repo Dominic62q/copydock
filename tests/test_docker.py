@@ -30,6 +30,20 @@ def test_falls_back_when_docker_does_not_know_the_flag(monkeypatch):
     assert calls[1] == ["save", "-o", "/tmp/x.tar", "a:1"]
 
 
+def test_falls_back_when_daemon_api_is_too_old_for_platform(monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        docker,
+        "run",
+        fake_run(
+            calls,
+            'Inspecting a:1 failed:\n"--platform" requires API version 1.49, but the Docker daemon API version is 1.47',
+        ),
+    )
+    docker.inspect_image("a:1", "linux/amd64")
+    assert calls[1] == ["image", "inspect", "a:1"]
+
+
 def test_does_not_hide_other_errors(monkeypatch):
     calls = []
     monkeypatch.setattr(docker, "run", fake_run(calls, "no such image for platform linux/arm64"))
