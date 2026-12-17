@@ -59,7 +59,7 @@
     ];
     const render = (r) => {
       if (r.t === 'cmd') return `<div class="ln cmd"><span class="p">$</span>${esc(r.v)}</div>`;
-      if (r.t === 'banner') return `<div class="ln banner"><pre>▛▀▜▛▀▜\n▙▄▟▙▄▟</pre><div><b>copydock</b> <span>v0.1.1</span><br><span>${esc(r.sub)}</span></div></div>`;
+      if (r.t === 'banner') return `<div class="ln banner"><pre>▛▀▜▛▀▜\n▙▄▟▙▄▟</pre><div><b>copydock</b> <span>v0.1.2</span><br><span>${esc(r.sub)}</span></div></div>`;
       if (r.t === 'row') return `<div class="ln row"><span class="k">✓</span><span>${esc(r.l)}</span><span class="m">${esc(r.m)}</span></div>`;
       return `<div class="ln done">✓ ${esc(r.v)}${r.b ? ' <b>' + esc(r.b) + '</b>' : ''}<span class="cur"></span></div>`;
     };
