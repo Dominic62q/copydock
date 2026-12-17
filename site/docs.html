@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f3ed">
+<title>Docs · CopyDock</title>
+<meta name="description" content="How to install CopyDock, package a Docker Compose app, and install the bundle on a Linux server with no internet.">
+<meta property="og:title" content="Docs · CopyDock">
+<meta property="og:description" content="How to install CopyDock, package a Docker Compose app, and install the bundle on a Linux server with no internet.">
+<meta property="og:type" content="website">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-head">
+  <div class="wrap nav">
+    <a class="brand" href="./" aria-label="CopyDock home"><img src="assets/logo.svg" alt="" width="26" height="26"><span>copydock</span></a>
+    <nav class="nav-links" aria-label="Primary">
+      <a class="hide-sm" href="./#how">How it works</a>
+      <a href="docs.html" aria-current="page">Docs</a>
+      <a class="gh" href="https://github.com/Dominic62q/copydock" aria-label="CopyDock on GitHub"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a>
+    </nav>
+    <a class="nav-btn" href="./#install"><span class="long">pipx install copydock</span><span class="short">Install</span></a>
+  </div>
+</header>
+<main id="main" class="wrap docs">
+  <nav class="toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#install">Install</a>
+    <a href="#quick-start">Quick start</a>
+    <a href="#inspect">inspect</a>
+    <a href="#package">package</a>
+    <a href="#bundle">The bundle</a>
+    <a href="#server">On the server</a>
+    <a href="#limits">Limits</a>
+    <a href="#develop">Development</a>
+  </nav>
+
+  <article class="doc">
+    <div class="kicker">Documentation · v0.1.1</div>
+    <h1>CopyDock docs</h1>
+    <p class="intro">Package a Docker Compose app into one bundle, copy it to a Linux server, and install it with a single script. The server needs only Docker. It does not need internet, Python or CopyDock.</p>
+    <div class="note"><b>Alpha.</b> The full flow is tested on the included sample app (frontend, API, PostgreSQL, Caddy), including an install in a Docker daemon with no network. It has not yet been tested on a wide range of real servers or on a real ARM server. Try it on a test machine first.</div>
+
+    <h2 id="install">Install</h2>
+    <p>CopyDock runs on the machine where you build the bundle, usually your laptop. It needs Python 3.10 or newer, and Docker with the Compose plugin.</p>
+<pre data-copyable><span class="c">$</span> pipx install copydock</pre>
+    <p>Check it works with <code>copydock --version</code>. The server never needs CopyDock installed.</p>
+
+    <h2 id="quick-start">Quick start</h2>
+<pre data-copyable><span class="d"># 1. See what a project needs, and whether CopyDock can package it</span>
+<span class="c">$</span> copydock inspect ./myapp
+
+<span class="d"># 2. Build a bundle for the server's CPU type</span>
+<span class="c">$</span> copydock package ./myapp --app-version 1.0 --platform linux/amd64 -o dist
+
+<span class="d"># 3. Copy the bundle to the server (USB, scp or a share)</span>
+<span class="c">$</span> scp dist/myapp-1.0-linux-amd64.tar.gz user@server:~/
+
+<span class="d"># 4. On the server</span>
+<span class="c">$</span> tar xzf myapp-1.0-linux-amd64.tar.gz
+<span class="c">$</span> cd myapp-1.0-linux-amd64
+<span class="c">$</span> ./install.sh</pre>
+
+    <h2 id="inspect"><code>copydock inspect</code></h2>
+    <p>Reads the Compose project and reports the images, published ports and settings the app needs, plus anything that blocks packaging. It builds nothing and changes nothing.</p>
+<pre data-copyable><span class="c">$</span> copydock inspect ./myapp</pre>
+    <div class="tbl"><table>
+      <thead><tr><th>Option</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>-f, --compose</code></td><td>Compose file name. By default CopyDock finds it.</td></tr>
+        <tr><td><code>--json</code></td><td>Print the report as JSON, for scripts.</td></tr>
+      </tbody>
+    </table></div>
+
+    <h2 id="package"><code>copydock package</code></h2>
+    <p>Builds or pulls every image, rewrites the Compose file for offline use, and writes the bundle <code>.tar.gz</code> with a matching <code>.sha256</code> file.</p>
+<pre data-copyable><span class="c">$</span> copydock package ./myapp --app-version 1.0 --platform linux/amd64 -o dist</pre>
+    <div class="tbl"><table>
+      <thead><tr><th>Option</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>--platform</code></td><td>The <em>server's</em> CPU type: <code>linux/amd64</code> or <code>linux/arm64</code>. Defaults to the platform of this machine's Docker.</td></tr>
+        <tr><td><code>--app-version</code></td><td>Version label used in the bundle name. Defaults to <code>latest</code>.</td></tr>
+        <tr><td><code>-o, --output</code></td><td>Folder for the bundle. Defaults to the current folder.</td></tr>
+        <tr><td><code>-f, --compose</code></td><td>Compose file name. By default CopyDock finds it.</td></tr>
+        <tr><td><code>--include-secret-files</code></td><td>Bundle bind-mounted files that look like secrets (<code>.env*</code>, <code>.pem</code>, <code>.key</code>, <code>.p12</code>, <code>.pfx</code>). Off by default.</td></tr>
+      </tbody>
+    </table></div>
+    <p>One bundle targets one CPU type. Build a second bundle for a server with a different CPU.</p>
+
+    <h2 id="bundle">What's in the bundle</h2>
+    <ul class="bul">
+      <li>The images, saved from Docker.</li>
+      <li>A rewritten Compose file with no builds and no pulls (<code>pull_policy: never</code>). Loaded images are verified by image ID.</li>
+      <li>A settings template. Your real secrets are never included.</li>
+      <li>A manifest and SHA-256 checksums for every file.</li>
+      <li><code>install.sh</code>, a plain shell script.</li>
+    </ul>
+    <p>Bind-mounted project files are copied into <code>files/</code> and the Compose paths are rewritten to point there.</p>
+
+    <h2 id="server">On the server</h2>
+    <p>Unpack the bundle and run the script. It needs Docker and Compose v2.20 or newer, and nothing else.</p>
+<pre data-copyable><span class="c">$</span> tar xzf myapp-1.0-linux-amd64.tar.gz
+<span class="c">$</span> cd myapp-1.0-linux-amd64
+<span class="c">$</span> ./install.sh</pre>
+    <p><code>install.sh</code> runs these steps in order. It runs every check first and reports them all; if any fails, it stops before changing anything.</p>
+    <ul class="bul">
+      <li>Verifies every file against its checksum.</li>
+      <li>Checks Docker, Compose, CPU type, disk space and ports.</li>
+      <li>Asks for the settings the app needs and saves them to <code>.env</code> (mode 600, never printed).</li>
+      <li>Loads the images from the bundle and checks their IDs.</li>
+      <li>Starts the app with pulling disabled.</li>
+    </ul>
+    <p>It never deletes volumes, so your data survives re-installs. Running it again on a server that already runs the app updates it in place.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Option</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>--check</code></td><td>Verify the bundle and check this server. Changes nothing.</td></tr>
+        <tr><td><code>--non-interactive</code></td><td>Never ask questions. Fails if <code>.env</code> is missing or incomplete.</td></tr>
+        <tr><td><code>--env-file PATH</code></td><td>Use PATH as <code>.env</code> (only when <code>.env</code> does not exist yet).</td></tr>
+      </tbody>
+    </table></div>
+
+    <h2 id="limits">Limits</h2>
+    <p>CopyDock deliberately does not:</p>
+    <ul class="bul">
+      <li>Install Docker or Compose on the server. It checks for them.</li>
+      <li>Set up DNS or trusted HTTPS. Bundles serve plain HTTP on the server's address. Caddy runs as an ordinary service in your Compose file.</li>
+      <li>Back up or migrate databases.</li>
+      <li>Sign bundles. Checksums catch damage, not tampering: compare the <code>.sha256</code> file over a channel you trust.</li>
+    </ul>
+    <h3>Rejected Compose features</h3>
+    <p>These stop packaging with a clear message, because they can't be packaged safely:</p>
+    <ul class="bul">
+      <li>External volumes or networks, <code>secrets:</code>, <code>configs:</code> and <code>env_file</code>.</li>
+      <li>Bind mounts outside the project, and variable build args.</li>
+      <li>Secret-looking paths (<code>.env*</code>, <code>.pem</code>, <code>.key</code>, <code>.p12</code>, <code>.pfx</code>), including inside mounted folders, unless you pass <code>--include-secret-files</code>. This checks file names only, not file contents or image layers.</li>
+      <li>Symlinks in bind-mounted trees, even with <code>--include-secret-files</code>. Replace them with regular files or folders.</li>
+      <li>Overlapping bind sources. Mount only the parent folder, or use separate sources. Repeating the same source is fine.</li>
+      <li>Services that share an image name but have different build definitions. Use identical builds or distinct image names.</li>
+    </ul>
+    <p>External services still need internet. Packaging an app doesn't make an SMS provider, for example, work offline.</p>
+
+    <h2 id="develop">Development</h2>
+<pre data-copyable><span class="c">$</span> uv sync --extra dev
+<span class="c">$</span> uv run pytest
+<span class="c">$</span> uv run ruff check .</pre>
+    <p><code>examples/sample-app/</code> is the test application. <code>scripts/offline-test.sh</code> installs a bundle in a Docker daemon with no network and checks the result.</p>
+
+    <div class="doc-next" id="doc-end">
+      <span>Found a problem? <a href="https://github.com/Dominic62q/copydock/issues">Open an issue</a></span>
+      <a href="./">← Back to home</a>
+    </div>
+  </article>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <span>copydock v0.1.1 · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="docs.html">Docs</a>
+      <a href="https://github.com/Dominic62q/copydock">GitHub</a>
+      <a href="https://pypi.org/project/copydock/">PyPI</a>
+      <a href="https://github.com/Dominic62q/copydock/issues">Report an issue</a>
+    </nav>
+  </div>
+</footer>
+<script src="assets/site.js" defer></script>
+</body>
+</html>
