@@ -62,7 +62,8 @@ def _with_platform(prefix: list[str], rest: list[str], platform: str, what: str)
     try:
         return run([*prefix, "--platform", platform, *rest], what)
     except CopyDockError as e:
-        if "unknown flag" not in str(e):
+        msg = str(e)
+        if "unknown flag" not in msg and "requires API version" not in msg:
             raise
         return run([*prefix, *rest], what)
 
